@@ -10,9 +10,11 @@ decrypts a string using AES and displays the result.
   from a password via PBKDF2 (`Rfc2898DeriveBytes`) with a random salt, and encrypts
   with a random IV. The salt and IV are prepended to the ciphertext and the whole
   payload is Base64-encoded, so no key material needs to be stored or hard-coded.
-- `AESTest/Form1.vb` — UI layer. Depends only on `IEncryptionService`, not on the
-  concrete AES implementation, so the crypto logic can be swapped or unit-tested
-  independently of the form.
+- `AESTest/Demo/EncryptionDemo.vb` — runs the encrypt/decrypt round trip through
+  `IEncryptionService` and returns an `EncryptionDemoResult`. No UI dependency.
+- `AESTest/Form1.vb` — UI layer. Runs the demo off the UI thread and formats the
+  result. The service is injected through the constructor; only the parameterless
+  constructor names the concrete `AesEncryptionService`.
 
 ## Running
 

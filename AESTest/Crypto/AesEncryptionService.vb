@@ -1,4 +1,3 @@
-Imports System.IO
 Imports System.Security.Cryptography
 Imports System.Text
 
@@ -11,27 +10,27 @@ Public Class AesEncryptionService
     Implements IEncryptionService
 
     Private Const SaltSize As Integer = 16
+    Private Const IvSize As Integer = 16    ' AES block size
+    Private Const HeaderSize As Integer = SaltSize + IvSize
     Private Const KeySize As Integer = 32
     Private Const Iterations As Integer = 100000
 
+    ' Payload layout (before Base64): salt | IV | cipher text
+
     Public Function Encrypt(plainText As String, password As String) As String Implements IEncryptionService.Encrypt
         Dim salt = GenerateRandomBytes(SaltSize)
-        Dim key = DeriveKey(password, salt)
+        Dim iv = GenerateRandomBytes(IvSize)
+        Dim plainBytes = Encoding.UTF8.GetBytes(plainText)
 
         Using aes As Aes = Aes.Create()
-            aes.Key = key
-            aes.GenerateIV()
+            Using encryptor = aes.CreateEncryptor(DeriveKey(password, salt), iv)
+                Dim cipherBytes = encryptor.TransformFinalBlock(plainBytes, 0, plainBytes.Length)
 
-            Using ms As New MemoryStream()
-                ms.Write(salt, 0, salt.Length)
-                ms.Write(aes.IV, 0, aes.IV.Length)
-
-                Using cs As New CryptoStream(ms, aes.CreateEncryptor(), CryptoStreamMode.Write)
-                    Dim plainBytes = Encoding.UTF8.GetBytes(plainText)
-                    cs.Write(plainBytes, 0, plainBytes.Length)
-                    cs.FlushFinalBlock()
-                    Return Convert.ToBase64String(ms.ToArray())
-                End Using
+                Dim payload(HeaderSize + cipherBytes.Length - 1) As Byte
+                Buffer.BlockCopy(salt, 0, payload, 0, SaltSize)
+                Buffer.BlockCopy(iv, 0, payload, SaltSize, IvSize)
+                Buffer.BlockCopy(cipherBytes, 0, payload, HeaderSize, cipherBytes.Length)
+                Return Convert.ToBase64String(payload)
             End Using
         End Using
     End Function
@@ -39,26 +38,17 @@ Public Class AesEncryptionService
     Public Function Decrypt(encryptedText As String, password As String) As String Implements IEncryptionService.Decrypt
         Dim payload = Convert.FromBase64String(encryptedText)
 
+        ' Array.Copy throws ArgumentException if the payload is shorter than the header.
         Dim salt(SaltSize - 1) As Byte
         Array.Copy(payload, 0, salt, 0, SaltSize)
+        Dim iv(IvSize - 1) As Byte
+        Array.Copy(payload, SaltSize, iv, 0, IvSize)
 
         Using aes As Aes = Aes.Create()
-            Dim iv(aes.IV.Length - 1) As Byte
-            Array.Copy(payload, SaltSize, iv, 0, iv.Length)
-
-            Dim cipherOffset = SaltSize + iv.Length
-            Dim cipherBytes(payload.Length - cipherOffset - 1) As Byte
-            Array.Copy(payload, cipherOffset, cipherBytes, 0, cipherBytes.Length)
-
-            aes.Key = DeriveKey(password, salt)
-            aes.IV = iv
-
-            Using ms As New MemoryStream()
-                Using cs As New CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Write)
-                    cs.Write(cipherBytes, 0, cipherBytes.Length)
-                    cs.FlushFinalBlock()
-                    Return Encoding.UTF8.GetString(ms.ToArray())
-                End Using
+            Using decryptor = aes.CreateDecryptor(DeriveKey(password, salt), iv)
+                ' Decrypt straight out of the payload; no separate copy of the cipher text.
+                Dim plainBytes = decryptor.TransformFinalBlock(payload, HeaderSize, payload.Length - HeaderSize)
+                Return Encoding.UTF8.GetString(plainBytes)
             End Using
         End Using
     End Function

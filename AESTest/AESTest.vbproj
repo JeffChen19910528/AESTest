@@ -75,6 +75,8 @@
   <ItemGroup>
     <Compile Include="Crypto\IEncryptionService.vb" />
     <Compile Include="Crypto\AesEncryptionService.vb" />
+    <Compile Include="Demo\EncryptionDemo.vb" />
+    <Compile Include="Demo\EncryptionDemoResult.vb" />
     <Compile Include="Form1.vb">
       <SubType>Form</SubType>
     </Compile>
